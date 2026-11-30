@@ -1442,6 +1442,8 @@ textarea.field{resize:none;line-height:1.5;min-height:84px;padding:12px 15px;fon
 @media(max-width:1000px){.ds{grid-template-columns:minmax(0,1fr)}.ds>aside{position:static;max-height:none}}
 #stats [data-kpi]{cursor:pointer;transition:filter .2s,box-shadow .2s}#stats [data-kpi]:hover{filter:brightness(1.12);box-shadow:inset 0 -3px 0 var(--c)}#stats [data-kpi]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}#stats [data-kpi]:active{filter:brightness(.94)}
 .klh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.klh h3{margin:0}.klh em{font-style:normal;color:var(--mute);margin-left:4px}#klq{width:100%;margin-bottom:10px}.klt{flex:none;color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+/* анимации рамок вылезают за ячейку: по горизонтали обрезаем, чтобы не мигала полоса прокрутки */
+.fpick,.bpick,.kpick{overflow-x:hidden!important;scrollbar-gutter:stable}.fp{min-width:0}
 .bpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:10px;max-height:360px;overflow:auto;padding:4px;margin:-4px}
 .kpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:10px;max-height:360px;overflow:auto;padding:4px;margin:-4px;color:#B39DFF}
 .bp,.kp{border:1px solid var(--line);background:var(--tile2);border-radius:16px;cursor:pointer;display:grid;justify-items:center;align-content:start;gap:6px;min-width:0;padding:6px 4px 8px;transition:border-color .16s,transform .16s,background .16s}
