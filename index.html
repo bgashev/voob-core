@@ -877,9 +877,20 @@ section[id^=p]>*:nth-child(2){--n:1}section[id^=p]>*:nth-child(3){--n:2}section[
 @keyframes shake{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 .codes.okc input{border-color:var(--green);color:var(--green);background:rgba(52,211,153,.1);animation:okp .55s cubic-bezier(.34,1.56,.64,1) both;animation-delay:calc(var(--k)*70ms)}
 @keyframes okp{50%{transform:translateY(-7px) scale(1.1)}}
-.btn.ld{pointer-events:none;color:transparent!important;position:relative}
-.btn.ld:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--fg);animation:rot .7s linear infinite}
-.btn.pri.ld:after{border-color:rgba(128,128,128,.3);border-top-color:var(--on-accent)}
+/* ожидание ответа сервера: бегущий блик по контуру и три точки VOOB вместо надписи */
+button.wait{pointer-events:none;cursor:progress}
+.btn.wait{color:transparent!important;opacity:1!important}.btn.wait>*:not(.wd):not(.wr){visibility:hidden}
+.wd,.wr{position:absolute;pointer-events:none;visibility:visible}
+.wd{inset:0;display:flex;align-items:center;justify-content:center;gap:5px}
+.wd i,.kwd i{width:6px;height:6px;border-radius:50%;background:#C9B8FF;animation:wdot 1.05s cubic-bezier(.45,0,.35,1) infinite}
+.wd i:nth-child(2),.kwd i:nth-child(2){background:#8FA8FF;animation-delay:.13s}.wd i:nth-child(3),.kwd i:nth-child(3){background:#22D3EE;animation-delay:.26s}
+.btn.pri.wait .wd i{background:var(--on-accent)}.btn.bad.wait .wd i{background:var(--bad)}
+@keyframes wdot{0%,60%,100%{transform:translateY(0) scale(.75);opacity:.45}30%{transform:translateY(-5px) scale(1.1);opacity:1}}
+.wr{inset:-1px;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--ang),transparent 0 55%,#B39DFF 78%,#22D3EE 90%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:gmspin 1.25s linear infinite}
+button.wait:not(.btn){animation:wsoft 1s ease-in-out infinite!important}@keyframes wsoft{50%{opacity:.45}}
+.kwd{display:flex;justify-content:center;gap:7px;padding:34px 0 26px}
+#wbar{position:fixed;left:0;right:0;top:0;height:2px;z-index:200;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .25s}#wbar.on{opacity:1}
+#wbar:after{content:"";position:absolute;top:0;bottom:0;width:38%;background:linear-gradient(90deg,transparent,#B39DFF,#22D3EE,transparent);animation:wrun 1.15s cubic-bezier(.5,0,.4,1) infinite}@keyframes wrun{from{left:-40%}to{left:102%}}
 .btn.cd{background:linear-gradient(90deg,var(--tile3) calc(var(--p,0)*100%),var(--tile2) 0)}
 @media(max-width:860px){.lwrap{grid-template-columns:1fr}.lcol{order:2}}
 
@@ -1846,7 +1857,43 @@ function idleTick(){
 }
 setInterval(idleTick,1000);
 function setToken(t){token=t;try{t?sessionStorage.setItem(TK,t):sessionStorage.removeItem(TK)}catch(e){}}
-function call(action,extra,fn){
+/* ---------- ожидание: любая кнопка, после нажатия на которую идёт запрос, оживает сама ---------- */
+var CLK=null,ACT=false,barN=0;
+document.addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("button");
+  ACT=true;CLK=b&&!b.closest("#nav,[role=tablist]")?b:null;
+  setTimeout(function(){CLK=null;ACT=false},0);
+},true);
+function wPaint(b){
+  var on=!!(b._bz||b._n>0);
+  if(on){
+    clearTimeout(b._off);if(b.classList.contains("wait"))return;
+    b.classList.add("wait");b.setAttribute("aria-busy","true");b._t=Date.now();
+    if(b.classList.contains("btn")){
+      if(getComputedStyle(b).position==="static"){b.style.position="relative";b._rel=1}
+      b.insertAdjacentHTML("beforeend",'<span class="wr" aria-hidden="true"></span><span class="wd" aria-hidden="true"><i></i><i></i><i></i></span>');
+    }
+  }else if(b.classList.contains("wait")){
+    /* держим анимацию хотя бы 450 мс, чтобы быстрый ответ не выглядел морганием */
+    clearTimeout(b._off);b._off=setTimeout(function(){
+      b.classList.remove("wait");b.removeAttribute("aria-busy");if(b._rel){b.style.position="";b._rel=0}
+      [].slice.call(b.querySelectorAll(":scope>.wd,:scope>.wr")).forEach(function(x){x.remove()});
+    },Math.max(0,450-(Date.now()-b._t)));
+  }
+}
+function wBar(d){
+  barN=Math.max(0,barN+d);var el=document.getElementById("wbar");
+  if(!el){el=document.createElement("div");el.id="wbar";el.setAttribute("aria-hidden","true");document.body.appendChild(el)}
+  el.classList.toggle("on",barN>0);
+}
+function waiting(p){
+  var b=CLK;if(!ACT)return p;
+  if(b){b._n=(b._n||0)+1;wPaint(b)}wBar(1);
+  var end=function(){if(b){b._n--;wPaint(b)}wBar(-1)};
+  p.then(end,end);return p;
+}
+function call(action,extra,fn){return waiting(callRaw(action,extra,fn))}
+function callRaw(action,extra,fn){
   var b=Object.assign({action:action},extra||{});if(token)b.token=token;
   return fetch(fn==="x"?API_X:fn==="g"?API_G:fn==="p"?API_P:fn==="a"?API_A:API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})
     .then(function(r){setConn(true);if(r.status!==401)lastAct=Date.now();return r.json().catch(function(){return {error:"Сервер ответил не так, как ждали"}}).then(function(j){j._http=r.status;return j})})
@@ -1869,14 +1916,14 @@ function api(action,extra,fn){
   /* без токена на сервер не ходим; ответ на запрос со старым токеном (до входа) не должен выкидывать новую сессию */
   if(!token)return Promise.resolve({error:"Нет сессии",_http:0});
   var sent=token;
-  return call(action,extra,fn).then(function(j){
+  return waiting(call(action,extra,fn).then(function(j){
     if(sent!==token)return j;
     if(j.need_pin)return askPin().then(function(ok){return ok?call(action,extra,fn):j});
     if(j.expired===true||(j._http===401&&!j.need_otp&&!j.need_step)){bye(true);return j}
     if(j.need_otp){bye(false);return j}
     if(j.need_step)return askStep().then(function(ok){return ok?call(action,extra,fn):j});
     return j;
-  });
+  }));
 }
 function show(id){["login","app"].forEach(function(x){$("#"+x).hidden=x!==id});$("#login").classList.remove("lout");bootOff()}
 function bye(expired){setToken(null);stopPoll();show("login");stage(1);beginAuth(expired?"Сессия закончилась. Войди заново.":"")}
@@ -1905,7 +1952,7 @@ var mailMsg={wrong:function(j){return "Неверный код. Осталось
 var qrCode=null,pollT=null,qrTimer=null;
 function stage(n){$("#p1").hidden=n===3;$("#p3").hidden=n!==3}
 function qrOk(){var q=$("#qr");if(q.querySelector(".qok"))return;var o=document.createElement("div");o.className="qok chk";o.innerHTML='<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 14-16"/></svg>';q.appendChild(o)}
-function busy(b,on){b.classList.toggle("ld",!!on)}
+function busy(b,on){if(b){b._bz=!!on;wPaint(b)}}
 function stopPoll(){clearTimeout(pollT);clearTimeout(qrTimer);pollT=null}
 function drawQr(text){
   var q=qrcode(0,"M");q.addData(text);q.make();
@@ -3697,7 +3744,7 @@ var KT={users:"Все пользователи",today:"Сегодня в VOOB",a
 function kpiList(key){
   var my=++klSeq,per=key==="active"||key==="new"||key==="workouts",title=KT[key]+(per?" · "+periodName(daysSel):"");
   var head=function(n){return '<div class="klh"><h3>'+title+(n==null?"":" <em>"+fmt(n)+"</em>")+'</h3><button type="button" class="btn sm" data-close>Закрыть</button></div>'};
-  dlg(head()+'<p class="hint">Загружаю…</p>');
+  dlg(head()+'<div class="kwd" role="status" aria-label="Загружаю"><i></i><i></i><i></i></div>');
   api("kpi_list",{key:key,days:daysSel}).then(function(j){
     if(my!==klSeq||$("#dlg").hidden||!$(".klh",$("#dbody")))return;
     if(j.error){$("#dbody").innerHTML=head()+'<p class="err">'+esc(j.error)+"</p>";return}
