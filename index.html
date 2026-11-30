@@ -889,8 +889,6 @@ button.wait{pointer-events:none;cursor:progress}
 .wr{inset:-1px;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--ang),transparent 0 55%,#B39DFF 78%,#22D3EE 90%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:gmspin 1.25s linear infinite}
 button.wait:not(.btn){animation:wsoft 1s ease-in-out infinite!important}@keyframes wsoft{50%{opacity:.45}}
 .kwd{display:flex;justify-content:center;gap:7px;padding:34px 0 26px}
-#wbar{position:fixed;left:0;right:0;top:0;height:2px;z-index:200;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .25s}#wbar.on{opacity:1}
-#wbar:after{content:"";position:absolute;top:0;bottom:0;width:38%;background:linear-gradient(90deg,transparent,#B39DFF,#22D3EE,transparent);animation:wrun 1.15s cubic-bezier(.5,0,.4,1) infinite}@keyframes wrun{from{left:-40%}to{left:102%}}
 .btn.cd{background:linear-gradient(90deg,var(--tile3) calc(var(--p,0)*100%),var(--tile2) 0)}
 @media(max-width:860px){.lwrap{grid-template-columns:1fr}.lcol{order:2}}
 
@@ -1858,11 +1856,11 @@ function idleTick(){
 setInterval(idleTick,1000);
 function setToken(t){token=t;try{t?sessionStorage.setItem(TK,t):sessionStorage.removeItem(TK)}catch(e){}}
 /* ---------- ожидание: любая кнопка, после нажатия на которую идёт запрос, оживает сама ---------- */
-var CLK=null,ACT=false,barN=0;
+var CLK=null;
 document.addEventListener("click",function(e){
   var b=e.target.closest&&e.target.closest("button");
-  ACT=true;CLK=b&&!b.closest("#nav,[role=tablist]")?b:null;
-  setTimeout(function(){CLK=null;ACT=false},0);
+  CLK=b&&!b.closest("#nav,[role=tablist]")?b:null;
+  setTimeout(function(){CLK=null},0);
 },true);
 function wPaint(b){
   var on=!!(b._bz||b._n>0);
@@ -1881,15 +1879,10 @@ function wPaint(b){
     },Math.max(0,450-(Date.now()-b._t)));
   }
 }
-function wBar(d){
-  barN=Math.max(0,barN+d);var el=document.getElementById("wbar");
-  if(!el){el=document.createElement("div");el.id="wbar";el.setAttribute("aria-hidden","true");document.body.appendChild(el)}
-  el.classList.toggle("on",barN>0);
-}
 function waiting(p){
-  var b=CLK;if(!ACT)return p;
-  if(b){b._n=(b._n||0)+1;wPaint(b)}wBar(1);
-  var end=function(){if(b){b._n--;wPaint(b)}wBar(-1)};
+  var b=CLK;if(!b)return p;
+  b._n=(b._n||0)+1;wPaint(b);
+  var end=function(){b._n--;wPaint(b)};
   p.then(end,end);return p;
 }
 function call(action,extra,fn){return waiting(callRaw(action,extra,fn))}
