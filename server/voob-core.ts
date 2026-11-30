@@ -345,6 +345,42 @@ async function overview(body: any) {
   };
 }
 
+// кто стоит за цифрой на плитке «Обзора»: считаем так же, как overview
+async function kpiList(body: any) {
+  const key = String(body?.key ?? "");
+  if (!["users", "today", "active", "new", "workouts"].includes(key)) return { error: "Неизвестная плитка" };
+  const days = Math.max(7, Math.min(730, Math.round(Number(body?.days) || 30)));
+  const today = iso(new Date()), start = Date.now() - days * DAY;
+  const since = new Date(key === "today" ? Date.parse(today) : start).toISOString();
+  const hit = new Map<number, { at: number; n: number }>();
+  const add = (id: number, t: number, w = 0) => { const x = hit.get(id) ?? { at: 0, n: 0 }; x.at = Math.max(x.at, t); x.n += w; hit.set(id, x); };
+  const fit = (t: number) => (key === "today" ? iso(new Date(t)) === today : t >= start);
+  if (key === "today" || key === "active" || key === "workouts") {
+    const recs = await all((a, b) => db.from("records").select("tg_id, updated, deleted").eq("kind", "workout").gte("updated", Date.parse(since)).order("updated").range(a, b), 200000);
+    for (const r of recs) { const t = Number(r.updated); if (!r.deleted && fit(t)) add(Number(r.tg_id), t, 1); }
+  }
+  if (key === "today" || key === "active") {
+    const ses = await all((a, b) => db.from("sessions").select("tg_id, last_seen").gte("last_seen", since).order("last_seen").range(a, b));
+    for (const s of ses) { const t = Date.parse(s.last_seen); if (fit(t)) add(Number(s.tg_id), t); }
+  }
+  const cols = "tg_id, first_name, handle, username, created_at";
+  let users: any[] = [];
+  if (key === "users" || key === "new") {
+    users = await all((a, b) => { const q = db.from("users").select(cols).order("created_at", { ascending: false }); return (key === "new" ? q.gte("created_at", since) : q).range(a, b); });
+    users = users.map((u) => ({ ...u, at: u.created_at }));
+  } else {
+    const ids = [...hit.keys()];
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await db.from("users").select(cols).in("tg_id", ids.slice(i, i + 150));
+      if (error) return { error: error.message };
+      users.push(...(data ?? []));
+    }
+    users = users.map((u) => { const x = hit.get(Number(u.tg_id))!; return { ...u, at: new Date(x.at).toISOString(), n: key === "workouts" ? x.n : 0 }; })
+      .sort((p, q) => (key === "workouts" ? q.n - p.n : 0) || Date.parse(q.at) - Date.parse(p.at));
+  }
+  return { users };
+}
+
 // новые люди и покупки PRO с момента последнего визита — для уведомлений в боковой панели
 async function events(body: any) {
   const since = new Date(Math.max(Date.now() - 60 * DAY, Date.parse(String(body?.since ?? "")) || Date.now() - 7 * DAY)).toISOString();
@@ -704,6 +740,14 @@ async function edit(id: number, field: string, value: unknown) {
     const e = await pushMeta(id, "settings", { frame: f || null });
     if (e) return { error: e };
     await log("edit", id, { field, value: f });
+    return { status: "ok" };
+  } else if (field === "bg") {
+    // фон профиля — пустое значение = без фона
+    const b = value ? String(value) : "";
+    if (b && !/^[a-z0-9]{3,16}$/.test(b)) return { error: "Неизвестный фон" };
+    const e = await pushMeta(id, "settings", { bg: b || null });
+    if (e) return { error: e };
+    await log("edit", id, { field, value: b });
     return { status: "ok" };
   } else if (field === "badge") {
     // v1.546: значок у имени — пустое значение = «Печать», ключ — как в voob-badges (латиница 3–12)
@@ -1114,6 +1158,7 @@ Deno.serve(async (req) => {
       case "photo": return json(await photoB64(id, !!body?.big, !!body?.max));
       case "overview": return json(await overview(body));
       case "events": return json(await events(body));
+      case "kpi_list": return json(await kpiList(body));
       case "kick": return json(await kick(id));
       case "users": return json(await users(body));
       case "user": return json(await user(id));
