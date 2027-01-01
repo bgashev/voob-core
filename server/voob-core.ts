@@ -336,11 +336,25 @@ async function overview(body: any) {
   for (const s of ses) { const t = Date.parse(s.last_seen), d = iso(new Date(t)); (act[d] ??= new Set()).add(s.tg_id); per(t).active.add(s.tg_id); }
   for (const p of pays) { if (p.refunded_at) continue; const t = Date.parse(p.created_at), d = iso(new Date(t)); rev[d] = (rev[d] ?? 0) + p.stars; per(t).stars += p.stars; }
   const today = iso(new Date()), yest = iso(new Date(now - DAY));
+  // «Чем пользуются»: разные люди за текущий период
+  const sinceCur = new Date(start).toISOString();
+  const [days2, habs, games] = await Promise.all([
+    all((a, b) => db.from("records").select("tg_id, w:data->w, f:data->f").eq("kind", "appday").eq("deleted", false).gte("updated", start).order("updated").range(a, b), 200000),
+    all((a, b) => db.from("records").select("tg_id").eq("kind", "habit").eq("deleted", false).gte("updated", start).order("updated").range(a, b), 100000),
+    all((a, b) => db.from("game_scores").select("tg_id").gte("last_played", sinceCur).order("last_played").range(a, b), 100000),
+  ]);
+  const uniq = (rows: any[]) => new Set(rows.map((r) => r.tg_id)).size;
+  const apps = {
+    workouts: uniq(recs.filter((r: any) => !r.deleted && Number(r.updated) >= start)),
+    water: uniq(days2.filter((r: any) => Number(r.w) > 0)),
+    cal: uniq(days2.filter((r: any) => Array.isArray(r.f) && r.f.length)),
+    hab: uniq(habs), games: uniq(games),
+  };
   const pack = (x: any) => ({ active: x.active.size, new: x.new, stars: x.stars, workouts: x.workouts });
   return {
     days, users: users ?? 0, blocked: blocked ?? 0, pro: (subs ?? []).length, fb_new: fbNew ?? 0, rf_new: rfNew ?? 0,
     active_today: (act[today] ?? new Set()).size, active_yesterday: (act[yest] ?? new Set()).size,
-    cur: pack(cur), prev: pack(prev),
+    cur: pack(cur), prev: pack(prev), apps,
     series: list.slice(-days).map((d) => ({ d, new: nu[d] ?? 0, active: (act[d] ?? new Set()).size, workouts: wk[d] ?? 0, stars: rev[d] ?? 0 })),
   };
 }
